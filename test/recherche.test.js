@@ -115,7 +115,7 @@ ok('migre le quota historique et reprend les écritures sous CAS sans perdre les
   assert.equal(first.revision, 407);
   assert.deepEqual(first.note_quota, { used: 200, limit: 200, remaining: 0, near_limit: true });
   assert.equal(P.childContainer(legacyNotes[0].id).data, JSON.stringify(legacyNotes[0]));
-  assert.equal(db.prepare('SELECT json_type(data,\'$.notes\') AS notes FROM metis_projects WHERE id=?').get(legacyId).notes, null);
+  assert.equal(db.prepare('SELECT json_type(data,\'$.notes\') AS notes FROM metis_projects WHERE id=?').get(legacyId).notes, 'array');
   require('../lib/modules/metis-project-notes').install();
   assert.throws(() => db.prepare('DELETE FROM metis_project_notes WHERE id=?').run(legacyNotes[0].id), /Immutable project note/);
 
@@ -130,6 +130,7 @@ ok('migre le quota historique et reprend les écritures sous CAS sans perdre les
   assert.equal(appeler(P, 'projets_modifier', { ...modify, note_limit: 199 }).error.code, 'FAILED_PRECONDITION');
   const raised = donnees(appeler(P, 'projets_modifier', modify));
   assert.deepEqual(raised.note_limit_change, { previous: 200, current: 201 });
+  assert.equal(db.prepare('SELECT json_type(data,\'$.notes\') AS notes FROM metis_projects WHERE id=?').get(legacyId).notes, null);
   const resumedRequest = { ...request, expected_revision: raised.project.revision, kind: 'session' };
   const resumed = donnees(appeler(P, 'projets_note_ajouter', resumedRequest));
   assert.equal(resumed.project.notes, 201);
