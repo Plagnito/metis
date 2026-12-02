@@ -133,6 +133,32 @@ let serveur;
     assert.equal((await poster(null)).status, 404, 'formulaire sans origine refusé');
     assert.equal((await poster(B)).status, 303);
     assert.match(await (await get('/metis/carnet')).text(), /Depuis le navigateur/);
+    const projectCall = async (name, args) => {
+      const { corps } = await rpc(serveur.port, serveur.jeton, 'tools/call', { name, arguments: args });
+      const result = corps.result.structuredContent;
+      assert.equal(result.ok, true, JSON.stringify(result));
+      return result.data;
+    };
+    await projectCall('register_agent', { label: 'Fixture pour le quota', idempotency_key: 'serve-quota-agent' });
+    const { project } = await projectCall('projets_creer', { title: 'Quota Web', goal: 'Vérifier le formulaire de quota.',
+      expected_revision: 0, idempotency_key: 'serve-quota-project' });
+    const projectPath = '/metis/projets/' + encodeURIComponent(project.id);
+    assert.match(await (await get(projectPath)).text(), /name="note_limit"[^>]+value="200"/);
+    const changeQuota = (origine, revision, limit) => fetch(B + projectPath + '/quota-notes', {
+      method: 'POST', redirect: 'manual', headers: { Cookie: cookie, Origin: origine },
+      body: new URLSearchParams({ expected_revision: String(revision), note_limit: String(limit) }),
+    });
+    assert.equal((await changeQuota('https://ailleurs.example', 1, 2000)).status, 404);
+    assert.equal((await changeQuota(B, 1, 2001)).status, 400);
+    const updatedQuota = await changeQuota(B, 1, 2000);
+    assert.equal(updatedQuota.status, 303);
+    assert.equal(updatedQuota.headers.get('location'), projectPath + '#notes');
+    assert.equal((await changeQuota(B, 1, 2000)).status, 303, 'même formulaire rejoué');
+    assert.equal((await changeQuota(B, 1, 500)).status, 409, 'révision obsolète');
+    const { items: journal } = await projectCall('projets_journal', { project_id: project.id });
+    assert.equal(journal[0].client_id, 'atlas-metis-web');
+    assert.deepEqual(journal[0].detail.note_limit_change, { previous: 200, current: 2000 });
+    assert.match(await (await get(projectPath)).text(), /0 \/ 2000 notes utilisées/);
     // Issues GitHub : la page, et les limites d'agent réglées par la commande ou par le formulaire.
     const gh = await (await get('/metis/github')).text();
     assert.match(gh, /Issues GitHub/);
