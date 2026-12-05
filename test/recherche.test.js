@@ -74,6 +74,55 @@ ok('le propriétaire crée un projet', () => {
   assert.match(projet.id, /^project:/);
 });
 
+ok('la file de travail assemble tâches, dépendances, session et prochaine action versionnée', () => {
+  let project = ecrire(P, 'projets_creer', { title: 'File de travail', goal: 'Reprendre par priorité', visibility: 'metis_readers', next_action: 'Relire la recette' }).project;
+  const project_id = project.id;
+  const create = args => {
+    const result = ecrire(P, 'projets_tache_creer', { project_id, expected_revision: project.revision, ...args });
+    project = result.project;
+    return result.task;
+  };
+  const gate = create({ title: 'Approbation', state: 'review' });
+  const blocked = create({ title: 'Lot en attente', state: 'ready', priority: 'urgent', depends_on: [gate.id] });
+  const ready = create({ title: 'Recette immédiate', state: 'ready', expected_result: 'Rapport', acceptance_criteria: [{ id: 'check', title: 'Relire le rapport', kind: 'manual' }] });
+  const read = (args, user) => appeler(P, 'projets_file_travail', { project_id, on: '2026-01-05', ...args }, user);
+  const first = read({ limit: 1 });
+  const firstTask = donnees(first).items[0];
+  assert.equal(firstTask.id, blocked.id);
+  assert.equal(firstTask.queue_state, 'blocked');
+  assert.equal(firstTask.actionable, false);
+  assert.deepEqual(firstTask.remaining_dependencies, [{ id: gate.id, title: 'Approbation', state: 'review' }]);
+  assert.deepEqual(firstTask.session, { state: 'not_recorded' });
+  const second = donnees(read({ cursor: first.next_cursor })).items[0];
+  assert.equal(second.id, ready.id);
+  assert.equal(second.actionable, true);
+  assert.equal(second.expected_proof.expected_result, 'Rapport');
+  assert.equal(second.next_action, null);
+  create({ title: 'Autre tâche prête', state: 'ready' });
+  assert.equal(read({ cursor: first.next_cursor }).error.code, 'STALE_CURSOR');
+  ecrire(D, 'projets_configurer_contexte', { project_id, repositories: [{ id: 'fixture', url: 'https://example.test/fixture', subdir: '.' }], modules: [] });
+  const checkout = { repository_id: 'fixture', branch: 'main', commit: 'a'.repeat(40), dirty: false, dirty_hash: null, workspace_key: 'b'.repeat(64) };
+  const lease = ecrire(D, 'projets_session', { project_id, task_id: ready.id, action: 'acquire', checkout, harness: 'fixture' }).session;
+  const checkpoint = ecrire(D, 'projets_checkpoint', { project_id, task_id: ready.id, source: checkout, title: 'Recette', changes: [], blockers: [], next_action: 'Lire les résultats' }).checkpoint;
+  const attached = donnees(read({ state: 'ready', query: 'immédiate' })).items[0];
+  assert.equal(attached.session.id, lease.id);
+  assert.equal(attached.session.state, 'active');
+  assert.equal(attached.next_action.record_id, checkpoint.id);
+  assert.equal(attached.next_action.checkout_freshness, 'unknown');
+  assert.deepEqual(donnees(read({ state: 'ready', query: 'immédiate' }, 2)).items[0].session, { state: 'not_accessible' });
+  const legacy = [appeler(P, 'projets_lire', { project_id }), appeler(P, 'projets_taches', { project_id, limit: 100 }),
+    appeler(D, 'projets_session', { project_id, action: 'status' }), appeler(D, 'projets_checkpoints', { project_id, limit: 100 })];
+  const queue = read({ limit: 100 });
+  const bytes = result => Buffer.byteLength(JSON.stringify(result));
+  assert(legacy.every(result => result.ok && !result.next_cursor));
+  assert.equal(donnees(queue).items.length, 3);
+  console.log('  File de travail, octets JSON hors transport : ' + legacy.reduce((sum, result) => sum + bytes(result), 0)
+    + ' en 4 appels → ' + bytes(queue) + ' en 1 appel.');
+  ecrire(P, 'projets_modifier', { project_id, expected_revision: project.revision, visibility: 'private' });
+  assert.equal(read({ state: 'ready' }, 2).error.code, 'NOT_FOUND');
+  ecrire(D, 'projets_session', { project_id, action: 'release', session_id: lease.id, expected_revision: lease.revision });
+});
+
 ok('parcourt un ancien projet puis augmente sa capacité sans perdre les tâches', () => {
   const projectId = 'project:fixture-tasks';
   const stamp = '2026-01-05T00:00:00.000Z';
