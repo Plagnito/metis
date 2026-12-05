@@ -74,6 +74,54 @@ ok('le propriétaire crée un projet', () => {
   assert.match(projet.id, /^project:/);
 });
 
+ok('parcourt un ancien projet puis augmente sa capacité sans perdre les tâches', () => {
+  const projectId = 'project:fixture-tasks';
+  const stamp = '2026-01-05T00:00:00.000Z';
+  const original = Array.from({ length: 200 }, (_, index) => ({
+    id: 'task:fixture-' + index, revision: 1, title: 'Étape ' + index, description: index > 195 ? 'Livraison' : 'Préparation',
+    assignee: '', state: 'ready', priority: 'normal', depends_on: index ? ['task:fixture-' + (index - 1)] : [], checklist: [],
+    estimate_minutes: 5, spent_minutes: 0, updated_at: stamp,
+  }));
+  db.prepare('INSERT INTO metis_projects VALUES(?,?,?,?,?,?,?,?)').run(projectId, PROPRIO, 'agent:historique', 'metis_readers',
+    JSON.stringify({ title: 'Projet historique', goal: 'Capacité par projet', state: 'active', priority: 'normal',
+      tags: [], due_on: null, next_action: '', links: [], tasks: original, milestones: [] }), 200, stamp, stamp);
+  const lire = (name, args = {}, user) => appeler(P, name, { project_id: projectId, ...args }, user);
+  assert.deepEqual(donnees(lire('projets_lire')).task_quota, { used: 200, limit: 200, remaining: 0, maximum: 10000 });
+  const full = lire('projets_tache_creer', { title: '201', expected_revision: 200, idempotency_key: 'full-task' });
+  assert.equal(full.error.code, 'PROJECT_TASK_QUOTA');
+  assert.equal(full.error.details.task_quota.remaining, 0);
+  const before = lire('projets_taches', { state: 'ready', query: 'livraison', limit: 2 });
+  assert.deepEqual(donnees(before).items.map(t => t.id), original.slice(196, 198).map(t => t.id));
+  assert.equal(before.data.total, 4);
+  assert.equal(before.data.items[0].actionable, false);
+  assert.equal(before.data.items[0].blocking_ids[0], original[195].id);
+  assert.deepEqual(donnees(lire('projets_taches', { state: 'ready', query: 'livraison', cursor: before.next_cursor })).items.map(t => t.id), original.slice(198).map(t => t.id));
+  const settings = { task_limit: 10000, expected_revision: 200, idempotency_key: 'task-limit-large' };
+  assert.equal(lire('projets_modifier', settings, 2).error.code, 'PERMISSION_DENIED');
+  const audit = donnees(lire('projets_modifier', settings));
+  assert.deepEqual(audit.task_limit_change, { previous: 200, current: 10000 });
+  assert.equal(donnees(lire('projets_modifier', settings)).project.revision, 201);
+  assert.equal(lire('projets_taches', { state: 'ready', query: 'livraison', cursor: before.next_cursor }).error.code, 'STALE_CURSOR');
+  const creation = donnees(lire('projets_tache_creer', { title: 'Étape ajoutée', expected_revision: 201, idempotency_key: 'task-201' }));
+  assert.equal(creation.project.task_quota.used, 201);
+  assert.equal(lire('projets_modifier', { task_limit: 200, expected_revision: 202, idempotency_key: 'task-limit-reduced' }).error.code, 'FAILED_PRECONDITION');
+  assert.deepEqual(JSON.parse(P.get(PROPRIO, projectId).data).tasks.slice(0, 200), original);
+  const planArgs = { start_on: '2026-01-05', daily_minutes: 60, horizon_days: 2 };
+  const proposal = lire('projets_planifier', { ...planArgs, limit: 1 });
+  assert.equal(donnees(proposal).scheduled, 24);
+  assert.equal(proposal.data.excluded, 177);
+  assert.equal(proposal.data.items[0].task_id, original[0].id);
+  assert.equal(donnees(lire('projets_planifier', { ...planArgs, cursor: proposal.next_cursor })).items[0].task_id, original[1].id);
+  const applied = donnees(lire('projets_appliquer_plan', { ...planArgs,
+    plan_hash: proposal.data.plan_hash, expected_revision: 202, idempotency_key: 'capacity-apply-plan' }));
+  assert.equal(applied.scheduled, 24);
+  const html = require('../lib/web/metis-project-pages').detail(P.get(PROPRIO, projectId), 2, { taches_page: '5', taches_revision: '203' });
+  assert.match(html, /Page 5 sur 6/);
+  assert.match(html, /<h4>Étape 160<\/h4>/);
+  assert.doesNotMatch(html, /name="task_limit"/);
+  assert.equal([...html.matchAll(/<article class="project-task">/g)].length, 40);
+});
+
 ok('la recherche transversale retrouve le projet avec une adresse de l’instance', () => {
   const r = donnees(appeler(R, 'search_everything', { query: 'portable', kinds: ['project'] }));
   assert(r.results.length >= 1, JSON.stringify(r));

@@ -159,6 +159,35 @@ let serveur;
     assert.equal(journal[0].client_id, 'atlas-metis-web');
     assert.deepEqual(journal[0].detail.note_limit_change, { previous: 200, current: 2000 });
     assert.match(await (await get(projectPath)).text(), /0 \/ 2000 notes utilisées/);
+    const changeTaskQuota = (origine, revision, limit) => fetch(B + projectPath + '/quota-taches', {
+      method: 'POST', redirect: 'manual', headers: { Cookie: cookie, Origin: origine },
+      body: new URLSearchParams({ expected_revision: String(revision), task_limit: String(limit) }),
+    });
+    assert.equal((await changeTaskQuota('https://ailleurs.example', 2, 10000)).status, 404);
+    assert.equal((await changeTaskQuota(B, 2, 10001)).status, 400);
+    const quotaResponse = await changeTaskQuota(B, 2, 10000);
+    assert.equal(quotaResponse.status, 303);
+    assert.equal(quotaResponse.headers.get('location'), projectPath + '#taches');
+    assert.equal((await changeTaskQuota(B, 2, 10000)).status, 303);
+    assert.equal((await changeTaskQuota(B, 2, 2000)).status, 409);
+    assert.match(await (await get(projectPath)).text(), /0 \/ 10000 tâches utilisées/);
+    const readQuota = await projectCall('projets_lire', { project_id: project.id });
+    assert.deepEqual(readQuota.task_quota, { used: 0, limit: 10000, remaining: 10000, maximum: 10000 });
+    const createLast = { project_id: project.id, expected_revision: 4, title: 'Dernière place' };
+    await projectCall('projets_modifier', { project_id: project.id, expected_revision: 3, task_limit: 1, idempotency_key: 'serve-quota-one' });
+    const minted = spawnSync(process.execPath, [BIN, 'jeton', '--client', 'quota-second'], { env, encoding: 'utf8' });
+    const second = /metis_[A-Za-z0-9_-]{43}/.exec(minted.stdout)?.[0];
+    assert(second);
+    const tool = async (token, name, args) => (await rpc(serveur.port, token, 'tools/call', { name, arguments: args })).corps.result.structuredContent;
+    assert((await tool(second, 'register_agent', { label: 'Client concurrent', idempotency_key: 'serve-quota-client-2' })).ok);
+    const clients = [serveur.jeton, second];
+    const createWith = (index, revision) => tool(clients[index], 'projets_tache_creer', { ...createLast, expected_revision: revision, idempotency_key: 'serve-quota-race-' + index });
+    const race = await Promise.all(clients.map((_, i) => createWith(i, 4)));
+    const winner = race.findIndex(result => result.ok);
+    assert(winner >= 0);
+    assert.equal(race[1 - winner].error.code, 'REVISION_CONFLICT');
+    assert.equal((await createWith(winner, 4)).data.task.id, race[winner].data.task.id);
+    assert.equal((await createWith(1 - winner, 5)).error.code, 'PROJECT_TASK_QUOTA');
     // Issues GitHub : la page, et les limites d'agent réglées par la commande ou par le formulaire.
     const gh = await (await get('/metis/github')).text();
     assert.match(gh, /Issues GitHub/);
