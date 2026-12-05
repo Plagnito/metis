@@ -70,7 +70,8 @@ pas**, et n'exécute aucun script de l'instance. `metis link --retirer` défait 
 ## Projets
 
 Le propriétaire règle la capacité de chaque projet de 1 à 10 000 tâches. Les projets sans réglage
-explicite conservent 200 places. Voir le [guide des quotas, de la pagination et du retour arrière](docs/capacite-projets.md).
+explicite conservent 200 places. Voir le [guide des quotas, de la pagination et du retour arrière](docs/capacite-projets.md)
+et le [guide de la file de travail et du dossier de preuves](docs/file-travail-projets.md).
 
 ## Issues GitHub
 
