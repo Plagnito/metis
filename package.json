@@ -1,6 +1,6 @@
 {
   "name": "@plagnito/metis",
-  "version": "0.10.3",
+  "version": "0.10.4",
   "description": "Métis chez soi : serveur de recherche et de collaboration pour agents IA (documents, graphiques, glossaire, carnet, projets, issues GitHub, Security Center) avec interface web et serveur MCP. npx @plagnito/metis serve",
   "license": "AGPL-3.0-only",
   "author": "Plagnito",
@@ -24,6 +24,9 @@
     "node": ">=22.13.0"
   },
   "type": "commonjs",
+  "dependencies": {
+    "@noble/post-quantum": "0.7.1"
+  },
   "exports": {
     "./host": "./lib/host.js",
     "./defaut/sqlite-context": "./lib/defaut/sqlite-context.js",
