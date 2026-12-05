@@ -174,6 +174,14 @@ parce que des bases existantes ont des déclencheurs qui les appellent.
 Node.js **22.13 ou plus récent** (`node:sqlite` sans option expérimentale). Aucune dépendance native
 à compiler.
 
+## Relier une boîte Crymios
+
+Dans **Crymios → Paramètres → Courrier → Liaison Métis**, créez une clé pour une boîte dont le chiffrement est actif. Configurez `METIS_CRYMIOS_URL` avec l’origine HTTPS de Crymios (par exemple `https://courrier.example.org`) et `METIS_CRYMIOS_TOKEN` avec cette clé dans l’environnement du serveur Métis. Une instance de développement peut utiliser HTTP sur sa boucle locale.
+
+Le compte propriétaire voit alors `crymios_courrier_etat` et `crymios_courrier_envoyer` dans le catalogue MCP. L’envoi accepte un destinataire Crymios sur le même serveur, un objet, le texte du message et une clé d’idempotence. Réutilisez cette clé si vous relancez le même envoi. Métis chiffre l’objet et le texte avant leur transmission. Crymios affiche **Rédigé par IA** et applique les préférences du destinataire.
+
+Le destinataire peut bloquer le courrier IA ou autoriser une liaison précise par son identifiant ou depuis un message reçu. Le propriétaire de la boîte peut remplacer ou révoquer la clé depuis Crymios. La clé de liaison donne accès aux seuls outils d’envoi.
+
 ## Tests
 
 ```sh
