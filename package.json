@@ -24,6 +24,9 @@
     "node": ">=22.13.0"
   },
   "type": "commonjs",
+  "dependencies": {
+    "@noble/post-quantum": "0.7.1"
+  },
   "exports": {
     "./host": "./lib/host.js",
     "./defaut/sqlite-context": "./lib/defaut/sqlite-context.js",
