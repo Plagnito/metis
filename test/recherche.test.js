@@ -118,8 +118,44 @@ ok('la file de travail assemble tâches, dépendances, session et prochaine acti
   assert.equal(donnees(queue).items.length, 3);
   console.log('  File de travail, octets JSON hors transport : ' + legacy.reduce((sum, result) => sum + bytes(result), 0)
     + ' en 4 appels → ' + bytes(queue) + ' en 1 appel.');
+  const note = ecrire(P, 'projets_note_ajouter', { project_id, task_id: ready.id, expected_revision: project.revision,
+    title: 'Journal de recette', body: 'Contenu textuel de la recette' });
+  project = note.project;
+  const otherNote = ecrire(P, 'projets_note_ajouter', { project_id, task_id: blocked.id, expected_revision: project.revision,
+    title: 'Autre note privée de la tâche', body: 'Autre contenu' });
+  project = otherNote.project;
+  const proof = ecrire(D, 'projets_preuve_ajouter', { project_id, task_id: ready.id, report: {
+    kind: 'manual', criterion_ids: ['check'], source: checkout, decision: 'approve', executed_at: '2026-01-05T00:00:00.000Z',
+    artifacts: [{ path: 'logs/tap.txt', sha256: 'c'.repeat(64) }],
+  } }).evidence;
+  const dossier = (args, user) => appeler(D, 'projets_dossier_preuves', { project_id, task_id: ready.id, ...args }, user);
+  let current = dossier({ limit: 1 });
+  const items = [];
+  for (;;) {
+    items.push(...donnees(current).items);
+    if (!current.next_cursor) break;
+    current = dossier({ limit: 1, cursor: current.next_cursor });
+  }
+  assert.equal(items.length, 4);
+  assert(!items.some(item => item.id === otherNote.note.id));
+  assert.equal(items.find(item => item.kind === 'note').id, note.note.id);
+  assert.equal(items.find(item => item.kind === 'checkpoint').id, checkpoint.id);
+  const indexedProof = items.find(item => item.kind === 'evidence');
+  assert.equal(indexedProof.id, proof.id);
+  assert.equal(indexedProof.task_contract, 'matching');
+  assert.equal(indexedProof.independently_verified, false);
+  assert.deepEqual(indexedProof.artifacts, [{ path: 'logs/tap.txt', sha256: 'c'.repeat(64), provenance: 'reported', bytes_available: false }]);
+  assert.equal(donnees(appeler(P, 'projets_notes', { project_id, task_id: ready.id })).items.length, 1);
+  assert.equal(donnees(appeler(P, 'projets_journal', { project_id, task_id: ready.id })).items.length, 1);
+  const stale = dossier({ limit: 1 });
+  const addedNote = ecrire(P, 'projets_note_ajouter', { project_id, task_id: ready.id, expected_revision: project.revision,
+    title: 'Note reçue pendant la lecture', body: 'Note additionnelle' });
+  project = addedNote.project;
+  assert.equal(dossier({ cursor: stale.next_cursor }).error.code, 'STALE_CURSOR');
   ecrire(P, 'projets_modifier', { project_id, expected_revision: project.revision, visibility: 'private' });
   assert.equal(read({ state: 'ready' }, 2).error.code, 'NOT_FOUND');
+  assert.equal(dossier({}, 2).error.code, 'NOT_FOUND');
+  assert.equal(appeler(P, 'projets_notes', { project_id, task_id: ready.id }, 2).error.code, 'NOT_FOUND');
   ecrire(D, 'projets_session', { project_id, action: 'release', session_id: lease.id, expected_revision: lease.revision });
 });
 
