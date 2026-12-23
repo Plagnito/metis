@@ -92,7 +92,7 @@ Les agents peuvent agir sur GitHub — commenter, lier la pull request qui corri
 | `mainteneur` | tout, dont suivre un dépôt si son compte est le propriétaire |
 
 Une limite de dépôts vaut aussi pour la lecture et la synchronisation. Les limites se règlent par agent (le client de son jeton), dans l'interface ou avec `metis agent` ;
-aucun outil MCP ne peut les modifier. Toute écriture sur GitHub est inscrite dans un journal
+aucun outil MCP ne peut les modifier. Elles bornent aussi les lectures GitHub du Security Center. Toute écriture sur GitHub est inscrite dans un journal
 immuable. Le jeton GitHub se donne par `METIS_GITHUB_TOKEN` (droits « Issues » sur les seuls
 dépôts concernés) ; sans lui, seuls les dépôts publics se lisent et rien n'est écrit.
 
