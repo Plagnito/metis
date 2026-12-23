@@ -96,7 +96,9 @@ aucun outil MCP ne peut les modifier. Toute écriture sur GitHub est inscrite da
 immuable. Le jeton GitHub se donne par `METIS_GITHUB_TOKEN` (droits « Issues » sur les seuls
 dépôts concernés) ; sans lui, seuls les dépôts publics se lisent et rien n'est écrit.
 
-Les données vivent dans `~/.metis` (ou `METIS_DONNEES`) : une base SQLite, rien d'autre. Le serveur
+Les données vivent dans `~/.metis` (ou `METIS_DONNEES`) : une base SQLite, rien d'autre. Sous Linux et macOS,
+ce dossier et ses fichiers sont réservés à votre compte (0700 et 0600), y compris pour une instance déjà
+créée. Le serveur
 n'écoute que sur cette machine par défaut, et un second serveur sur la même base est refusé.
 
 ## Feuille de route
