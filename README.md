@@ -78,7 +78,9 @@ et le [guide de la file de travail et du dossier de preuves](docs/file-travail-p
 Un projet Métis peut **suivre un dépôt GitHub** (page *Issues GitHub* ou outil `github_suivre_depot`).
 La synchronisation fait de chaque issue ouverte une **tâche du projet** : vos agents la reprennent
 avec les sessions, critères, preuves et la reprise de travail des projets ; fermée sur GitHub, la
-tâche se clôt aussi.
+tâche se clôt aussi. La synchronisation lit GitHub avec le jeton de l'instance : seul le propriétaire,
+ou l'un de ses agents `mainteneur`, choisit les dépôts suivis et leur projet. Les éditeurs synchronisent
+les dépôts déjà suivis.
 
 Les agents peuvent agir sur GitHub — commenter, lier la pull request qui corrige, fermer, rouvrir,
 étiqueter, assigner, créer une issue — **chacun dans les limites que vous lui fixez** :
@@ -87,14 +89,16 @@ Les agents peuvent agir sur GitHub — commenter, lier la pull request qui corri
 |---|---|
 | `lecture` (par défaut) | lire les issues et leurs commentaires |
 | `contributeur` | lire, commenter, lier une PR |
-| `mainteneur` | tout |
+| `mainteneur` | tout, dont suivre un dépôt si son compte est le propriétaire |
 
-Les limites se règlent par agent (le client de son jeton), dans l'interface ou avec `metis agent` ;
-aucun outil MCP ne peut les modifier. Toute écriture sur GitHub est inscrite dans un journal
+Une limite de dépôts vaut aussi pour la lecture et la synchronisation. Les limites se règlent par agent (le client de son jeton), dans l'interface ou avec `metis agent` ;
+aucun outil MCP ne peut les modifier. Elles bornent aussi les lectures GitHub du Security Center. Toute écriture sur GitHub est inscrite dans un journal
 immuable. Le jeton GitHub se donne par `METIS_GITHUB_TOKEN` (droits « Issues » sur les seuls
 dépôts concernés) ; sans lui, seuls les dépôts publics se lisent et rien n'est écrit.
 
-Les données vivent dans `~/.metis` (ou `METIS_DONNEES`) : une base SQLite, rien d'autre. Le serveur
+Les données vivent dans `~/.metis` (ou `METIS_DONNEES`) : une base SQLite, rien d'autre. Sous Linux et macOS,
+ce dossier et ses fichiers sont réservés à votre compte (0700 et 0600), y compris pour une instance déjà
+créée. Le serveur
 n'écoute que sur cette machine par défaut, et un second serveur sur la même base est refusé.
 
 ## Feuille de route
